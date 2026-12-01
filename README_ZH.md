@@ -112,3 +112,5 @@ mustShip 要求全部已有匹配项入包，零匹配失败；mustNotShip 要�
 单次 CLI 模拟及其 HTML 输出路径共享 30 秒请求预算；交互操作各自获得新期限。每份 `files` 列表最多展开 50,000 分支、累计 1,048,576 UTF-8 字节；超限或无法证明完整的 brace 输入返回 `LIMIT_EXCEEDED`。具体支持形式与恢复方法见 [SUPPORT](SUPPORT.md)。
 
 `CLEANUP_FAILED` 用安全 UUID `cleanupId` 标识尚未清理的私有副本。释放文件占用后重试操作，或在同一进程调用 `retryCleanup(cleanupId)` / `retryPendingCleanup()`；下一次分析会先重试旧对象，再创建新副本。进程退出后，在系统临时目录检查精确名称 `packlens-shadow-<cleanupId>`，确认是工具副本后手工移除。ID 只查找进程内的真实创建记录；公共报告不包含绝对清理路径。
+
+使用 `packlens analyze . --max-bytes 100000` 可以限制包内文件的原始字节总数。完整分析确认超出预算时返回 1，并在标准错误中给出实测值和预算。
