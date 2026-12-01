@@ -14,7 +14,7 @@ import { runDemo } from './demo.ts';
 import { createScenarioSession } from './scenario.ts';
 import { execFile } from 'node:child_process';
 
-export interface CliArguments { command:string;dir?:string;path?:string;json:boolean;strict:boolean;locale:'zh-CN'|'en';overwrite:boolean;intentPath?:string;patchPath?:string;outputJson?:string;html?:string;port?:number;open?:boolean }
+export interface CliArguments { command:string;maxBytes?:string;dir?:string;path?:string;json:boolean;strict:boolean;locale:'zh-CN'|'en';overwrite:boolean;intentPath?:string;patchPath?:string;outputJson?:string;html?:string;port?:number;open?:boolean }
 export interface CliIo { stdout:(text:string)=>void;stderr:(text:string)=>void }
 const defaultIo:CliIo={stdout:text=>process.stdout.write(text),stderr:text=>process.stderr.write(text)};
 const inputError=(code:string):never=>{throw new PackageInputError(code);};
@@ -22,7 +22,7 @@ export function parseArguments(argv:string[]):CliArguments {
   if(argv.length===1 && argv[0]==='--version')return {command:'version',json:false,strict:false,locale:'zh-CN',overwrite:false};
   const args:CliArguments={command:argv[0]??'',json:false,strict:false,locale:'zh-CN',overwrite:false},positional:string[]=[];
   const booleans:Record<string,keyof CliArguments>={'--json':'json','--strict-explanations':'strict','--overwrite':'overwrite','--open':'open'};
-  const values:Record<string,keyof CliArguments>={'--locale':'locale','--intent':'intentPath','--patch':'patchPath','--output-json':'outputJson','--html':'html','--port':'port'};
+  const values:Record<string,keyof CliArguments>={'--locale':'locale','--max-bytes':'maxBytes','--intent':'intentPath','--patch':'patchPath','--output-json':'outputJson','--html':'html','--port':'port'};
   for(let i=1;i<argv.length;i++) {
     const arg=argv[i];
     if(Object.hasOwn(booleans,arg)){if((args as any)[booleans[arg]])inputError('DUPLICATE_OPTION');(args as any)[booleans[arg]]=true;}
@@ -33,6 +33,7 @@ export function parseArguments(argv:string[]):CliArguments {
   if(!['zh-CN','en'].includes(args.locale))inputError('INVALID_LOCALE');
   if(!['analyze','explain','simulate','serve','demo'].includes(args.command))inputError('INVALID_COMMAND');
   if(positional.length!==(args.command==='explain'?2:1) && !(args.command==='demo'&&positional.length===0))inputError('INVALID_ARGUMENTS');
+  if(args.maxBytes!==undefined && (args.command!=='analyze' || !/^(0|[1-9][0-9]{0,19})$/.test(args.maxBytes)))inputError('INVALID_SIZE_BUDGET');
   args.dir=positional[0];args.path=positional[1];
   if(args.command==='simulate' && !args.patchPath)inputError('PATCH_REQUIRED');
   if(args.command!=='simulate' && args.patchPath)inputError('INVALID_OPTION');
@@ -131,18 +132,22 @@ export async function runCli(argv:string[],io:CliIo=defaultIo):Promise<number> {
     const projected=args.command==='explain'?explainPublic(report,args.path!):toPublicReport(report),json=JSON.stringify(projected,null,2)+'\n';
     if(args.outputJson)await writeReportOutput(args.dir!,args.outputJson,json,args.overwrite);
     if(args.html)await writeReportOutput(args.dir!,args.html,renderHtml(report.complete?(baseline??report):report,{scenarios:baseline&&report.complete?[report]:[],locale:args.locale}),args.overwrite);
+    let code=reportExitCode(report,args.strict);
+    if(code<2 && args.maxBytes!==undefined && BigInt(report.scenario.aggregate.rawBytes)>BigInt(args.maxBytes)){
+      code=1;
+      io.stderr(`RAW_BYTE_BUDGET_EXCEEDED: ${report.scenario.aggregate.rawBytes} > ${args.maxBytes}\n`);
+    }
     if(args.json)io.stdout(json);
     else if(args.command==='explain'){
       const explanation=explainPublic(report,args.path!),source=explanation.ruleSources.map(s=>`${s.path}${s.line?':'+s.line:s.jsonPointer?' '+s.jsonPointer:''}`).join(', ');
       io.stdout(`${args.path}: ${explanation.entry.membership} (${explanation.entry.explanationStatus})\n${source?source+'\n':''}`);
     }else{
-      const code=reportExitCode(report,args.strict);
       io.stdout(args.locale==='en'?`PackLens: ${code===0?'complete':'needs attention'}\nFiles: ${report.scenario.aggregate.fileCount}\nRaw bytes: ${report.scenario.aggregate.rawBytes} B\n`:`PackLens：${code===0?'完成':'需要关注'}\n文件数：${report.scenario.aggregate.fileCount}\n原始字节：${report.scenario.aggregate.rawBytes} B\n`);
       for(const result of report.scenario.assertions)io.stdout(`${result.type}: ${result.status} (${result.reasonCodes.join(', ')})\n`);
       if(report.scenario.delta)io.stdout(`${args.locale==='en'?'Net bytes':'净字节变化'}: ${report.scenario.delta.netRawBytes} B\n`);
     }
     for(const diagnostic of toPublicReport(report).diagnostics)io.stderr(`${diagnostic.code}${diagnostic.cleanupId?' '+diagnostic.cleanupId:''}${diagnostic.actionableNextStep?' '+diagnostic.actionableNextStep:''}\n`);
-    return reportExitCode(report,args.strict);
+    return code;
   }catch(error){
     const code=error instanceof PackageInputError?error.code:'RUN_FAILED';
     if(args?.json || argv.includes('--json')) {
