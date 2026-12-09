@@ -201,3 +201,20 @@ test('largest lists only shipped files by descending raw bytes', async()=>{
     assert.equal((await run(['analyze',f.root,'--largest','0'])).code,3);
   }finally{await f.cleanup();}
 });
+
+test('analyze enforces an inclusive raw byte budget',async()=>{
+  const f=await fixture({'dist/a.js':'hello'},{files:['dist']});
+  try{
+    const result=await run(['analyze',f.root,'--json']);
+    assert.equal(result.code,0,result.err);
+    const bytes=JSON.parse(result.out).scenario.aggregate.rawBytes;
+    assert.equal((await run(['analyze',f.root,'--max-bytes',bytes])).code,0);
+    const ranked=await run(['analyze',f.root,'--largest','1','--max-bytes','0']);
+    assert.equal(ranked.code,1);
+    assert.match(ranked.out,/ B  "/);
+    const over=await run(['analyze',f.root,'--json','--max-bytes','0']);
+    assert.equal(over.code,1);assert.match(over.err,/RAW_BYTE_BUDGET_EXCEEDED/);
+    assert.equal(JSON.parse(over.out).scenario.aggregate.rawBytes,bytes);
+    assert.equal((await run(['analyze',f.root,'--max-bytes','-1'])).code,3);
+  }finally{await f.cleanup();}
+});
