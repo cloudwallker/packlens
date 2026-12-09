@@ -19,6 +19,8 @@ The net increase is exactly 2,048 B. A `files` edit can also change the bytes of
 
 ![Baseline with the physical CSS rule and failed assertion](docs/images/css-baseline-1440.png)
 
+Add `--largest 5` to `packlens analyze ./package` to see the five largest verified shipped files by raw byte count. The list comes from a complete analysis and accepts limits from 1 to 100.
+
 ## Build and try it
 
 Use **Node 24.15.0**. Install development dependencies, build, and generate a complete offline comparison:
@@ -122,3 +124,5 @@ Analysis options accept an optional `signal` for `analyzeSnapshot(snapshot, opti
 A CLI simulation shares one 30-second request budget with its HTML export path. Each `files` list is bounded to 50,000 expanded branches and 1,048,576 UTF-8 bytes; unproven or over-budget brace expansion returns `LIMIT_EXCEEDED`. Interactive operations receive their own deadlines. See [supported forms and recovery](SUPPORT.md).
 
 `CLEANUP_FAILED` identifies a retained private copy with a safe UUID `cleanupId`. Release its file lock, then retry the operation or call `retryCleanup(cleanupId)` / `retryPendingCleanup()` in the same process. The next analysis retries pending cleanup before creating a new copy. After process exit, inspect the exact `packlens-shadow-<cleanupId>` folder in your OS temporary directory and remove it manually after confirming ownership. IDs authorize only a lookup of existing in-memory creation records; public reports contain no absolute cleanup paths.
+
+Use `packlens analyze . --max-bytes 100000` to enforce an inclusive budget for the raw bytes shipped in the package. A complete report above the limit exits 1 and emits the measured size and budget on stderr.
