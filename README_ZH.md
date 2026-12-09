@@ -19,6 +19,8 @@ Explain npm package contents locally, trace rule evidence, try virtual edits, an
 
 ![基础场景：CSS 排除来源和失败断言](docs/images/css-baseline-1440.png)
 
+执行 `packlens analyze ./package --largest 5` 可按原始字节数查看最大的五个实际入包文件。完整分析后显示列表，支持指定 1 至 100 项。
+
 ## 构建与运行
 
 使用 **Node 24.15.0**：

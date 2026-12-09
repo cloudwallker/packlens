@@ -190,3 +190,14 @@ test('I2 CLI analyze and intent share the original request deadline',async()=>{
     const report=JSON.parse(out);assert.equal(report.complete,false);assert.ok(report.diagnostics.some((d:any)=>d.code==='LIMIT_EXCEEDED'));assert.ok(!report.scenario.assertions.some((a:any)=>a.status==='pass'));
   }finally{await controls.cleanup();await f.cleanup();}
 });
+
+test('largest lists only shipped files by descending raw bytes', async()=>{
+  const f=await fixture({'dist/b.txt':'b'.repeat(700),'dist/a.txt':'a'.repeat(900),'ignored.txt':'x'.repeat(1400)},{files:['dist']});
+  try{
+    const result=await run(['analyze',f.root,'--largest','2']);
+    assert.equal(result.code,0,result.err);
+    assert.match(result.out,/900 B  "dist\/a\.txt"\n700 B  "dist\/b\.txt"/);
+    assert.ok(!result.out.includes('ignored.txt'));
+    assert.equal((await run(['analyze',f.root,'--largest','0'])).code,3);
+  }finally{await f.cleanup();}
+});

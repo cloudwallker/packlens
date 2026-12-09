@@ -19,6 +19,8 @@ The net increase is exactly 2,048 B. A `files` edit can also change the bytes of
 
 ![Baseline with the physical CSS rule and failed assertion](docs/images/css-baseline-1440.png)
 
+Add `--largest 5` to `packlens analyze ./package` to see the five largest verified shipped files by raw byte count. The list comes from a complete analysis and accepts limits from 1 to 100.
+
 ## Build and try it
 
 Use **Node 24.15.0**. Install development dependencies, build, and generate a complete offline comparison:

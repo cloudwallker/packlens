@@ -14,7 +14,7 @@ import { runDemo } from './demo.ts';
 import { createScenarioSession } from './scenario.ts';
 import { execFile } from 'node:child_process';
 
-export interface CliArguments { command:string;dir?:string;path?:string;json:boolean;strict:boolean;locale:'zh-CN'|'en';overwrite:boolean;intentPath?:string;patchPath?:string;outputJson?:string;html?:string;port?:number;open?:boolean }
+export interface CliArguments { command:string;largest?:string;dir?:string;path?:string;json:boolean;strict:boolean;locale:'zh-CN'|'en';overwrite:boolean;intentPath?:string;patchPath?:string;outputJson?:string;html?:string;port?:number;open?:boolean }
 export interface CliIo { stdout:(text:string)=>void;stderr:(text:string)=>void }
 const defaultIo:CliIo={stdout:text=>process.stdout.write(text),stderr:text=>process.stderr.write(text)};
 const inputError=(code:string):never=>{throw new PackageInputError(code);};
@@ -22,7 +22,7 @@ export function parseArguments(argv:string[]):CliArguments {
   if(argv.length===1 && argv[0]==='--version')return {command:'version',json:false,strict:false,locale:'zh-CN',overwrite:false};
   const args:CliArguments={command:argv[0]??'',json:false,strict:false,locale:'zh-CN',overwrite:false},positional:string[]=[];
   const booleans:Record<string,keyof CliArguments>={'--json':'json','--strict-explanations':'strict','--overwrite':'overwrite','--open':'open'};
-  const values:Record<string,keyof CliArguments>={'--locale':'locale','--intent':'intentPath','--patch':'patchPath','--output-json':'outputJson','--html':'html','--port':'port'};
+  const values:Record<string,keyof CliArguments>={'--locale':'locale','--largest':'largest','--intent':'intentPath','--patch':'patchPath','--output-json':'outputJson','--html':'html','--port':'port'};
   for(let i=1;i<argv.length;i++) {
     const arg=argv[i];
     if(Object.hasOwn(booleans,arg)){if((args as any)[booleans[arg]])inputError('DUPLICATE_OPTION');(args as any)[booleans[arg]]=true;}
@@ -34,6 +34,8 @@ export function parseArguments(argv:string[]):CliArguments {
   if(!['analyze','explain','simulate','serve','demo'].includes(args.command))inputError('INVALID_COMMAND');
   if(positional.length!==(args.command==='explain'?2:1) && !(args.command==='demo'&&positional.length===0))inputError('INVALID_ARGUMENTS');
   args.dir=positional[0];args.path=positional[1];
+  if(args.largest!==undefined && (args.command!=='analyze' || args.json || !/^(?:[1-9]|[1-9][0-9]|100)$/.test(args.largest)))
+    inputError('INVALID_LARGEST');
   if(args.command==='simulate' && !args.patchPath)inputError('PATCH_REQUIRED');
   if(args.command!=='simulate' && args.patchPath)inputError('INVALID_OPTION');
   if(args.command==='explain' && args.intentPath)inputError('INVALID_OPTION');
@@ -138,6 +140,17 @@ export async function runCli(argv:string[],io:CliIo=defaultIo):Promise<number> {
     }else{
       const code=reportExitCode(report,args.strict);
       io.stdout(args.locale==='en'?`PackLens: ${code===0?'complete':'needs attention'}\nFiles: ${report.scenario.aggregate.fileCount}\nRaw bytes: ${report.scenario.aggregate.rawBytes} B\n`:`PackLens：${code===0?'完成':'需要关注'}\n文件数：${report.scenario.aggregate.fileCount}\n原始字节：${report.scenario.aggregate.rawBytes} B\n`);
+      if(args.largest && report.complete){
+        const ranked=toPublicReport(report).entries
+          .filter(entry=>entry.kind==='file' && entry.membership==='included' && entry.membershipValidity==='verified_packlist')
+          .sort((a,b)=>{
+            const difference=BigInt(b.rawBytes)-BigInt(a.rawBytes);
+            if(difference!==0n)return difference>0n?1:-1;
+            return a.path<b.path?-1:a.path>b.path?1:0;
+          })
+          .slice(0,Number(args.largest));
+        for(const entry of ranked)io.stdout(`${entry.rawBytes} B  ${JSON.stringify(entry.path)}\n`);
+      }
       for(const result of report.scenario.assertions)io.stdout(`${result.type}: ${result.status} (${result.reasonCodes.join(', ')})\n`);
       if(report.scenario.delta)io.stdout(`${args.locale==='en'?'Net bytes':'净字节变化'}: ${report.scenario.delta.netRawBytes} B\n`);
     }
