@@ -14,7 +14,7 @@ import { runDemo } from './demo.ts';
 import { createScenarioSession } from './scenario.ts';
 import { execFile } from 'node:child_process';
 
-export interface CliArguments { command:string;largest?:string;maxBytes?:string;maxFiles?:string;dir?:string;path?:string;json:boolean;strict:boolean;locale:'zh-CN'|'en';overwrite:boolean;intentPath?:string;patchPath?:string;outputJson?:string;html?:string;port?:number;open?:boolean }
+export interface CliArguments { command:string;largest?:string;maxBytes?:string;maxFiles?:string;maxFileBytes?:string;dir?:string;path?:string;json:boolean;strict:boolean;locale:'zh-CN'|'en';overwrite:boolean;intentPath?:string;patchPath?:string;outputJson?:string;html?:string;port?:number;open?:boolean }
 export interface CliIo { stdout:(text:string)=>void;stderr:(text:string)=>void }
 const defaultIo:CliIo={stdout:text=>process.stdout.write(text),stderr:text=>process.stderr.write(text)};
 const inputError=(code:string):never=>{throw new PackageInputError(code);};
@@ -22,7 +22,7 @@ export function parseArguments(argv:string[]):CliArguments {
   if(argv.length===1 && argv[0]==='--version')return {command:'version',json:false,strict:false,locale:'zh-CN',overwrite:false};
   const args:CliArguments={command:argv[0]??'',json:false,strict:false,locale:'zh-CN',overwrite:false},positional:string[]=[];
   const booleans:Record<string,keyof CliArguments>={'--json':'json','--strict-explanations':'strict','--overwrite':'overwrite','--open':'open'};
-  const values:Record<string,keyof CliArguments>={'--locale':'locale','--largest':'largest','--max-bytes':'maxBytes','--max-files':'maxFiles','--intent':'intentPath','--patch':'patchPath','--output-json':'outputJson','--html':'html','--port':'port'};
+  const values:Record<string,keyof CliArguments>={'--locale':'locale','--largest':'largest','--max-bytes':'maxBytes','--max-files':'maxFiles','--max-file-bytes':'maxFileBytes','--intent':'intentPath','--patch':'patchPath','--output-json':'outputJson','--html':'html','--port':'port'};
   for(let i=1;i<argv.length;i++) {
     const arg=argv[i];
     if(Object.hasOwn(booleans,arg)){if((args as any)[booleans[arg]])inputError('DUPLICATE_OPTION');(args as any)[booleans[arg]]=true;}
@@ -34,6 +34,7 @@ export function parseArguments(argv:string[]):CliArguments {
   if(!['analyze','explain','simulate','serve','demo'].includes(args.command))inputError('INVALID_COMMAND');
   if(positional.length!==(args.command==='explain'?2:1) && !(args.command==='demo'&&positional.length===0))inputError('INVALID_ARGUMENTS');
   if(args.maxBytes!==undefined && (args.command!=='analyze' || !/^(0|[1-9][0-9]{0,19})$/.test(args.maxBytes)))inputError('INVALID_SIZE_BUDGET');
+  if(args.maxFileBytes!==undefined && (args.command!=='analyze' || !/^(0|[1-9][0-9]{0,19})$/.test(args.maxFileBytes)))inputError('INVALID_FILE_SIZE_BUDGET');
   if(args.maxFiles!==undefined && (args.command!=='analyze' || !/^(0|[1-9][0-9]{0,19})$/.test(args.maxFiles)))inputError('INVALID_FILE_BUDGET');
   args.dir=positional[0];args.path=positional[1];
   if(args.largest!==undefined && (args.command!=='analyze' || args.json || !/^(?:[1-9]|[1-9][0-9]|100)$/.test(args.largest)))
@@ -143,6 +144,15 @@ export async function runCli(argv:string[],io:CliIo=defaultIo):Promise<number> {
     if(code<2 && args.maxFiles!==undefined && BigInt(report.scenario.aggregate.fileCount)>BigInt(args.maxFiles)){
       code=1;
       io.stderr('FILE_COUNT_BUDGET_EXCEEDED: ' + report.scenario.aggregate.fileCount + ' > ' + args.maxFiles + '\n');
+    }
+    if(code<2 && report.complete && args.maxFileBytes!==undefined){
+      const limit=BigInt(args.maxFileBytes);
+      for(const entry of toPublicReport(report).entries){
+        if(entry.kind!=='file'||entry.membership!=='included'||entry.membershipValidity!=='verified_packlist')continue;
+        if(BigInt(entry.rawBytes)<=limit)continue;
+        code=1;
+        io.stderr('FILE_SIZE_BUDGET_EXCEEDED: '+JSON.stringify(entry.path)+' '+entry.rawBytes+' > '+limit+'\n');
+      }
     }
     if(args.json)io.stdout(json);
     else if(args.command==='explain'){

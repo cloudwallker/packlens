@@ -128,3 +128,5 @@ A CLI simulation shares one 30-second request budget with its HTML export path. 
 Use `packlens analyze . --max-bytes 100000` to enforce an inclusive budget for the raw bytes shipped in the package. A complete report above the limit exits 1 and emits the measured size and budget on stderr.
 
 Use `analyze . --max-files 50 --max-bytes 500000` to cap shipped files and raw bytes. Equality passes. Either overrun returns 1, with details on stderr so JSON stays usable.
+
+`analyze . --max-file-bytes 500000` lists each shipped file over 500,000 bytes on stderr and returns 1. Combine it with `--max-bytes` for a total budget.

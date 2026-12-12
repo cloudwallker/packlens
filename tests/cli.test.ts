@@ -232,3 +232,17 @@ test('file budget counts shipped files only and reports both overruns',async()=>
     for(const invalid of ['-1','00','2.5'])assert.equal((await run(['analyze',f.root,'--max-files',invalid])).code,3);
   }finally{await f.cleanup();}
 });
+
+test('per-file budget lists shipped outliers and leaves JSON intact',async()=>{
+  const f=await fixture({'dist/a.js':'x'.repeat(1600),'dist/b.js':'x'.repeat(1200),'large.txt':'x'.repeat(2000)},{files:['dist']});
+  try{
+    assert.equal((await run(['analyze',f.root,'--max-file-bytes','1600'])).code,0);
+    const result=await run(['analyze',f.root,'--max-file-bytes','1000','--json']);
+    assert.equal(result.code,1);
+    assert.equal(JSON.parse(result.out).complete,true);
+    assert.match(result.err,/FILE_SIZE_BUDGET_EXCEEDED: "dist\/a.js" 1600 > 1000/);
+    assert.match(result.err,/dist\/b.js/);
+    assert.doesNotMatch(result.err,/large.txt/);
+    assert.equal((await run(['analyze',f.root,'--max-file-bytes','01'])).code,3);
+  }finally{await f.cleanup();}
+});
