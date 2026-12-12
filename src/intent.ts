@@ -59,15 +59,23 @@ export function evaluateIntent(report: PackReport, intent: Intent, options:Inten
   const results: AssertionResult[]=[];
   const files=report.entries.filter(e=>e.exists && e.kind==='file');
   const shipped=new Set(report.scenario.oracleFiles);
+  // Literal selectors can look up one entry directly. Keep all entries, including
+  // previous missing placeholders, separate from the set of real files.
+  const paths=new Set(report.entries.map(e=>e.path));
+  const filePaths=new Set(files.map(e=>e.path));
   for(const type of ['mustShip','mustNotShip'] as const) for(const selector of intent[type] ?? []) {
-    const matching=files.filter(e=>match(selector,e.path));
-    const existing=matching.map(e=>e.path).sort(), included=existing.filter(p=>shipped.has(p));
+    checkDeadline();
+    const literal=!/[?*]/.test(selector);
+    const existing=literal ? (filePaths.has(selector) ? [selector] : [])
+      : files.filter(e=>match(selector,e.path)).map(e=>e.path).sort();
+    const included=existing.filter(p=>shipped.has(p));
     const reasons: string[]=[];
     let fail=false;
     if(type==='mustShip') { if(!existing.length){reasons.push('NO_MATCH');fail=true;} else if(included.length!==existing.length){reasons.push('NOT_SHIPPED');fail=true;} }
     else if(included.length){reasons.push('UNEXPECTED_SHIPPED');fail=true;}
     if(protectedState)reasons.push('RESULT_UNKNOWN');
-    if(type==='mustShip' && !/[?*]/.test(selector) && !report.entries.some(e=>e.path===selector)) {
+    if(type==='mustShip' && literal && !paths.has(selector)) {
+      paths.add(selector);
       report.entries.push({path:selector,kind:'file',exists:false,rawBytes:'0',membership:protectedState?'unknown':'missing',membershipValidity:protectedState?'uncovered':'verified_packlist',explanationStatus:'not_applicable',evidenceIds:[]});
     }
     const opposite=intent[type==='mustShip'?'mustNotShip':'mustShip'] ?? [];

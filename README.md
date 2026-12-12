@@ -130,3 +130,7 @@ Use `packlens analyze . --max-bytes 100000` to enforce an inclusive budget for t
 Use `analyze . --max-files 50 --max-bytes 500000` to cap shipped files and raw bytes. Equality passes. Either overrun returns 1, with details on stderr so JSON stays usable.
 
 `analyze . --max-file-bytes 500000` lists each shipped file over 500,000 bytes on stderr and returns 1. Combine it with `--max-bytes` for a total budget.
+
+## Check large explicit file lists
+
+For generated package manifests, set `mustShip` to an array of exact relative paths such as `["dist/main.js","dist/main.d.ts"]`. PackLens indexes literal paths once per evaluation. Repeating a missing requirement preserves both failed assertions with one missing entry. You can still mix in wildcards and use `mustNotShip` to detect conflicts.

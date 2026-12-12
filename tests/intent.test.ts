@@ -84,3 +84,16 @@ test('intent evaluation observes caller deadline before returning any partial pa
     assert.throws(()=>evaluateIntent(r,{schemaVersion:1,mustShip:['a.js']},{deadline:Date.now()-1}),/LIMIT_EXCEEDED/);
   }finally{await f.cleanup();}
 });
+
+test('literal assertions distinguish missing placeholders, directories and conflicting globs',async()=>{
+  const f=await fixture({'src/a.js':'code'},{files:['src']});
+  try{
+    const {evaluateIntent}=await api();
+    const report=await analyzePackage(f.root);
+    const rows=evaluateIntent(report,{schemaVersion:1,mustShip:['src/a.js','lost','lost','src'],mustNotShip:['src/**']});
+    assert.deepEqual(rows.map(row=>row.matchedExistingPaths),[['src/a.js'],[],[],[],['src/a.js']]);
+    assert.equal(report.entries.filter(entry=>entry.path==='lost').length,1);
+    assert.ok(rows[0].reasonCodes.includes('INTENT_CONFLICT'));
+    assert.ok(rows[4].reasonCodes.includes('INTENT_CONFLICT'));
+  }finally{await f.cleanup();}
+});
