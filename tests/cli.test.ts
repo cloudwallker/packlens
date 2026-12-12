@@ -218,3 +218,17 @@ test('analyze enforces an inclusive raw byte budget',async()=>{
     assert.equal((await run(['analyze',f.root,'--max-bytes','-1'])).code,3);
   }finally{await f.cleanup();}
 });
+
+test('file budget counts shipped files only and reports both overruns',async()=>{
+  const f=await fixture({'dist/a.js':'data','excluded.txt':'hidden'},{files:['dist']});
+  try{
+    const exact=await run(['analyze',f.root,'--max-files','2']);
+    assert.equal(exact.code,0,exact.err);
+    const over=await run(['analyze',f.root,'--max-files','1','--max-bytes','0','--json']);
+    assert.equal(over.code,1);
+    assert.equal(JSON.parse(over.out).scenario.aggregate.fileCount,2);
+    assert.match(over.err,/FILE_COUNT_BUDGET_EXCEEDED: 2 > 1/);
+    assert.match(over.err,/RAW_BYTE_BUDGET_EXCEEDED/);
+    for(const invalid of ['-1','00','2.5'])assert.equal((await run(['analyze',f.root,'--max-files',invalid])).code,3);
+  }finally{await f.cleanup();}
+});

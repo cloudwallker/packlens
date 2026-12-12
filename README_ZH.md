@@ -116,3 +116,5 @@ mustShip 要求全部已有匹配项入包，零匹配失败；mustNotShip 要�
 `CLEANUP_FAILED` 用安全 UUID `cleanupId` 标识尚未清理的私有副本。释放文件占用后重试操作，或在同一进程调用 `retryCleanup(cleanupId)` / `retryPendingCleanup()`；下一次分析会先重试旧对象，再创建新副本。进程退出后，在系统临时目录检查精确名称 `packlens-shadow-<cleanupId>`，确认是工具副本后手工移除。ID 只查找进程内的真实创建记录；公共报告不包含绝对清理路径。
 
 使用 `packlens analyze . --max-bytes 100000` 可以限制包内文件的原始字节总数。完整分析确认超出预算时返回 1，并在标准错误中给出实测值和预算。
+
+用 `analyze . --max-files 50 --max-bytes 500000` 同时限制入包文件数和原始字节数。等于上限可通过，任一项超限返回 1，超限明细写入标准错误流，不影响 JSON 解析。
